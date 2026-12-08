@@ -1,36 +1,83 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import type { ScheduleEvent, WeeklySchedule } from '#data/schedule.ts';
 	import ScheduleSlot from '#lib/ui/ScheduleSlot.svelte';
 	import RiCalendarTodoFill from '~icons/ri/calendar-todo-fill';
 
-	const TOYONAKA = {
-		campus: '豊中',
-		place: 'サイエンススタジオB',
-		href: '#tynkb',
-		time: '18:30–19:50',
-		color: 'b'
-	} as const;
-
-	const MINOH = {
-		campus: '箕面',
-		place: '外520講義室',
-		href: '#minoh',
-		time: '18:30–20:10',
-		color: 'r'
-	} as const;
-
-	const WEEK = [
-		{ day: '月', slot: TOYONAKA },
-		{ day: '火', slot: TOYONAKA },
-		{ day: '水', slot: TOYONAKA },
-		{ day: '木', slot: MINOH },
-		{ day: '金', slot: MINOH }
-	];
+	const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'] as const;
+	const SKELETON_DAYS = ['月', '火', '水', '木', '金'] as const;
 
 	const ACTIVITY_TYPES = [
 		{ name: '共通語学', detail: 'みんなで同じ言語を学びます。' },
 		{ name: '個別発表', detail: '部員が語学や言語学について教えあいます。' },
 		{ name: '参加型企画', detail: 'ことばに関するゲームなど、参加型の企画をみんなで楽しみます。' }
 	];
+
+	type DayColumn = {
+		date: string;
+		shortDate: string;
+		dayOfWeek: string;
+		events: ScheduleEvent[];
+	};
+
+	let schedulePromise = $state<Promise<WeeklySchedule> | null>(null);
+
+	async function fetchSchedule(): Promise<WeeklySchedule> {
+		const res = await fetch(resolve('/api/schedule'));
+		if (!res.ok) throw new Error('Failed to load schedule');
+		return (await res.json()) as WeeklySchedule;
+	}
+
+	onMount(() => {
+		schedulePromise = fetchSchedule();
+	});
+
+	function parseUtcDate(dateStr: string): Date {
+		const [year, month, day] = dateStr.split('-').map(Number);
+		return new Date(Date.UTC(year, month - 1, day));
+	}
+
+	function formatUtcDateKey(dt: Date): string {
+		const year = dt.getUTCFullYear();
+		const month = String(dt.getUTCMonth() + 1).padStart(2, '0');
+		const day = String(dt.getUTCDate()).padStart(2, '0');
+		return `${year}-${month}-${day}`;
+	}
+
+	function formatShortDate(dt: Date): string {
+		return `${dt.getUTCMonth() + 1}/${dt.getUTCDate()}`;
+	}
+
+	function formatRangeLabel(range: WeeklySchedule['range']): string {
+		const start = parseUtcDate(range.start);
+		const end = parseUtcDate(range.end);
+		return `${start.getUTCFullYear()}/${formatShortDate(start)} (${DAY_NAMES[start.getUTCDay()]}) – ${formatShortDate(end)} (${DAY_NAMES[end.getUTCDay()]})`;
+	}
+
+	function buildWeekColumns(schedule: WeeklySchedule): DayColumn[] {
+		const eventsByDate: Record<string, ScheduleEvent[]> = {};
+		for (const event of schedule.events) {
+			(eventsByDate[event.date] ??= []).push(event);
+		}
+
+		const columns: DayColumn[] = [];
+		const current = parseUtcDate(schedule.range.start);
+		const end = parseUtcDate(schedule.range.end);
+
+		for (let i = 0; i < 7 && current.getTime() <= end.getTime(); i++) {
+			const date = formatUtcDateKey(current);
+			columns.push({
+				date,
+				shortDate: formatShortDate(current),
+				dayOfWeek: DAY_NAMES[current.getUTCDay()],
+				events: eventsByDate[date] ?? []
+			});
+			current.setUTCDate(current.getUTCDate() + 1);
+		}
+
+		return columns;
+	}
 </script>
 
 <h2>活動内容</h2>
@@ -39,22 +86,71 @@
 	平日の夜、豊中・箕面の両キャンパスで活動しています。出入り自由で、途中からの参加も歓迎です。
 </p>
 
-<table>
-	<thead>
-		<tr>
-			{#each WEEK as { day } (day)}
-				<th>{day}</th>
-			{/each}
-		</tr>
-	</thead>
-	<tbody>
-		<tr>
-			{#each WEEK as { day, slot } (day)}
-				<td><ScheduleSlot {...slot} /></td>
-			{/each}
-		</tr>
-	</tbody>
-</table>
+{#snippet scheduleSkeleton()}
+	<div class="schedule-wrap" aria-busy="true">
+		<p class="range skeleton-text" aria-hidden="true"></p>
+		<table>
+			<thead>
+				<tr>
+					{#each SKELETON_DAYS as day (day)}
+						<th>{day}</th>
+					{/each}
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					{#each SKELETON_DAYS as day (day)}
+						<td><div class="skeleton-slot" aria-hidden="true"></div></td>
+					{/each}
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
+{#if !schedulePromise}
+	{@render scheduleSkeleton()}
+{:else}
+	{#await schedulePromise}
+		{@render scheduleSkeleton()}
+	{:then schedule}
+		{@const week = buildWeekColumns(schedule)}
+		<div class="schedule-wrap">
+			<p class="range">{formatRangeLabel(schedule.range)} の予定</p>
+			<table>
+				<thead>
+					<tr>
+						{#each week as day (day.date)}
+							<th>
+								<span class="day">{day.dayOfWeek}</span>
+								<span class="date">{day.shortDate}</span>
+							</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						{#each week as day (day.date)}
+							<td>
+								{#if day.events.length === 0}
+									<p class="empty">予定なし</p>
+								{:else}
+									<div class="slots">
+										{#each day.events as event, i (`${event.date}-${event.title}-${i}`)}
+											<ScheduleSlot {event} />
+										{/each}
+									</div>
+								{/if}
+							</td>
+						{/each}
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	{:catch}
+		<p class="error">予定を取得できませんでした。最新の予定は下のリンクやSNSをご確認ください。</p>
+	{/await}
+{/if}
 
 <h3>活動の種類</h3>
 <dl>
@@ -89,7 +185,6 @@
 		transition: color 0.2s ease-in-out;
 		margin: 0 auto;
 		width: fit-content;
-		position: relative;
 	}
 
 	a.text::after {
@@ -107,6 +202,20 @@
 		width: 100%;
 	}
 
+	.schedule-wrap {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.5em;
+	}
+
+	.range {
+		margin: 0;
+		font-weight: bold;
+		color: var(--color-theme);
+		text-align: center;
+	}
+
 	table {
 		border-collapse: collapse;
 	}
@@ -117,9 +226,67 @@
 		padding: 0.5em;
 	}
 
+	th .date {
+		display: block;
+		font-size: 0.8em;
+		font-weight: normal;
+		color: #666;
+	}
+
 	td {
 		vertical-align: top;
 		min-width: 8em;
+	}
+
+	.slots {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4em;
+	}
+
+	.empty,
+	.error {
+		margin: 0;
+		color: #888;
+		text-align: center;
+	}
+
+	.empty {
+		font-size: 0.9em;
+		padding: 0.5em 0;
+	}
+
+	.skeleton-text,
+	.skeleton-slot {
+		background: linear-gradient(90deg, #eee 25%, #f5f5f5 50%, #eee 75%);
+		background-size: 200% 100%;
+		animation: shimmer 1.4s ease-in-out infinite;
+		border-radius: 0.3em;
+	}
+
+	.skeleton-text {
+		width: 14em;
+		height: 1.2em;
+	}
+
+	.skeleton-slot {
+		height: 4.5em;
+	}
+
+	@keyframes shimmer {
+		0% {
+			background-position: 200% 0;
+		}
+		100% {
+			background-position: -200% 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.skeleton-text,
+		.skeleton-slot {
+			animation: none;
+		}
 	}
 
 	@media (max-width: 800px) {
