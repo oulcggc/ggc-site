@@ -14,12 +14,17 @@ declare type SNSAccount = {
 	link: string;
 };
 
-declare global {
-	namespace App {
-		// interface Error {}
-		// interface Locals {}
-		// interface PageData {}
-		// interface Platform {}
+declare namespace App {
+	// interface Error {}
+	// interface Locals {}
+	// interface PageData {}
+	interface Platform {
+		caches?: {
+			default?: Cache;
+		};
+		ctx?: {
+			waitUntil?: (promise: Promise<unknown>) => void;
+		};
 	}
 }
 

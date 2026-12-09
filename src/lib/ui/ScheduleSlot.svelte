@@ -9,11 +9,10 @@
 
 	let { event }: Props = $props();
 
-	let meta = $derived(CAMPUS_META[event.location]);
+	let location = $derived(event.location?.trim() ?? '');
+	let meta = $derived(CAMPUS_META[location]);
 	let color = $derived(meta?.color ?? 'n');
-	let placeLabel = $derived(
-		meta ? `${event.location}（${meta.place}）` : event.location || '場所未定'
-	);
+	let placeLabel = $derived(meta ? `${location}（${meta.place}）` : location || '場所未定');
 	let timeLabel = $derived.by(() => {
 		if (event.isAllDay) return '終日';
 		if (event.startTime && event.endTime) return `${event.startTime}–${event.endTime}`;
@@ -21,8 +20,8 @@
 		return '時間未定';
 	});
 
-	function scrollToPlace(e: MouseEvent, href: string) {
-		const target = document.querySelector(href);
+	function scrollToPlace(e: MouseEvent, anchorId: string) {
+		const target = document.getElementById(anchorId);
 		if (!target) return;
 		e.preventDefault();
 		target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -36,7 +35,12 @@
 
 	<RiBuilding2Line height="1em" />
 	{#if meta}
-		<a href={meta.href} title="活動場所" class="text" onclick={(e) => scrollToPlace(e, meta.href)}>
+		<a
+			href={`#${meta.anchorId}`}
+			title="活動場所"
+			class="text"
+			onclick={(e) => scrollToPlace(e, meta.anchorId)}
+		>
 			{placeLabel}
 		</a>
 	{:else}

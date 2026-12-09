@@ -21,19 +21,19 @@ export type WeeklySchedule = {
 
 export type CampusMeta = {
 	place: string;
-	href: string;
+	anchorId: string;
 	color: 'r' | 'b';
 };
 
 export const CAMPUS_META: Record<string, CampusMeta> = {
 	豊中: {
 		place: 'サイエンススタジオB',
-		href: '#tynkb',
+		anchorId: 'tynkb',
 		color: 'b'
 	},
 	箕面: {
 		place: '外520講義室',
-		href: '#minoh',
+		anchorId: 'minoh',
 		color: 'r'
 	}
 };

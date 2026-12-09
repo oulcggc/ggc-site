@@ -52,7 +52,11 @@
 	function formatRangeLabel(range: WeeklySchedule['range']): string {
 		const start = parseUtcDate(range.start);
 		const end = parseUtcDate(range.end);
-		return `${start.getUTCFullYear()}/${formatShortDate(start)} (${DAY_NAMES[start.getUTCDay()]}) – ${formatShortDate(end)} (${DAY_NAMES[end.getUTCDay()]})`;
+		const startYear = start.getUTCFullYear();
+		const endYear = end.getUTCFullYear();
+		const endDate =
+			endYear !== startYear ? `${endYear}/${formatShortDate(end)}` : formatShortDate(end);
+		return `${startYear}/${formatShortDate(start)} (${DAY_NAMES[start.getUTCDay()]}) – ${endDate} (${DAY_NAMES[end.getUTCDay()]})`;
 	}
 
 	function buildWeekColumns(schedule: WeeklySchedule): DayColumn[] {
@@ -67,12 +71,16 @@
 
 		for (let i = 0; i < 7 && current.getTime() <= end.getTime(); i++) {
 			const date = formatUtcDateKey(current);
-			columns.push({
-				date,
-				shortDate: formatShortDate(current),
-				dayOfWeek: DAY_NAMES[current.getUTCDay()],
-				events: eventsByDate[date] ?? []
-			});
+			const dow = current.getUTCDay();
+			const events = eventsByDate[date] ?? [];
+			if ((dow !== 0 && dow !== 6) || events.length > 0) {
+				columns.push({
+					date,
+					shortDate: formatShortDate(current),
+					dayOfWeek: DAY_NAMES[dow],
+					events
+				});
+			}
 			current.setUTCDate(current.getUTCDate() + 1);
 		}
 
@@ -89,22 +97,24 @@
 {#snippet scheduleSkeleton()}
 	<div class="schedule-wrap" aria-busy="true">
 		<p class="range skeleton-text" aria-hidden="true"></p>
-		<table>
-			<thead>
-				<tr>
-					{#each SKELETON_DAYS as day (day)}
-						<th>{day}</th>
-					{/each}
-				</tr>
-			</thead>
-			<tbody>
-				<tr>
-					{#each SKELETON_DAYS as day (day)}
-						<td><div class="skeleton-slot" aria-hidden="true"></div></td>
-					{/each}
-				</tr>
-			</tbody>
-		</table>
+		<div class="table-scroll">
+			<table>
+				<thead>
+					<tr>
+						{#each SKELETON_DAYS as day (day)}
+							<th>{day}</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						{#each SKELETON_DAYS as day (day)}
+							<td><div class="skeleton-slot" aria-hidden="true"></div></td>
+						{/each}
+					</tr>
+				</tbody>
+			</table>
+		</div>
 	</div>
 {/snippet}
 
@@ -116,36 +126,38 @@
 	{:then schedule}
 		{@const week = buildWeekColumns(schedule)}
 		<div class="schedule-wrap">
-			<p class="range">{formatRangeLabel(schedule.range)} の予定</p>
-			<table>
-				<thead>
-					<tr>
-						{#each week as day (day.date)}
-							<th>
-								<span class="day">{day.dayOfWeek}</span>
-								<span class="date">{day.shortDate}</span>
-							</th>
-						{/each}
-					</tr>
-				</thead>
-				<tbody>
-					<tr>
-						{#each week as day (day.date)}
-							<td>
-								{#if day.events.length === 0}
-									<p class="empty">予定なし</p>
-								{:else}
-									<div class="slots">
-										{#each day.events as event, i (`${event.date}-${event.title}-${i}`)}
-											<ScheduleSlot {event} />
-										{/each}
-									</div>
-								{/if}
-							</td>
-						{/each}
-					</tr>
-				</tbody>
-			</table>
+			<p class="range">{formatRangeLabel(schedule.range)}の予定</p>
+			<div class="table-scroll">
+				<table>
+					<thead>
+						<tr>
+							{#each week as day (day.date)}
+								<th>
+									<span class="day">{day.dayOfWeek}</span>
+									<span class="date">{day.shortDate}</span>
+								</th>
+							{/each}
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							{#each week as day (day.date)}
+								<td>
+									{#if day.events.length === 0}
+										<p class="empty">予定なし</p>
+									{:else}
+										<div class="slots">
+											{#each day.events as event, i (`${event.date}-${event.title}-${i}`)}
+												<ScheduleSlot {event} />
+											{/each}
+										</div>
+									{/if}
+								</td>
+							{/each}
+						</tr>
+					</tbody>
+				</table>
+			</div>
 		</div>
 	{:catch}
 		<p class="error">予定を取得できませんでした。最新の予定は下のリンクやSNSをご確認ください。</p>
@@ -207,6 +219,13 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 0.5em;
+		width: 100%;
+		max-width: 100%;
+	}
+
+	.table-scroll {
+		max-width: 100%;
+		overflow-x: auto;
 	}
 
 	.range {
@@ -247,7 +266,7 @@
 	.empty,
 	.error {
 		margin: 0;
-		color: #888;
+		color: #666;
 		text-align: center;
 	}
 
