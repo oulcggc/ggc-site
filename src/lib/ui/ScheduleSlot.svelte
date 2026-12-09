@@ -1,21 +1,29 @@
 <script lang="ts">
+	import { CAMPUS_META, type ScheduleEvent } from '#data/schedule.ts';
 	import RiBuilding2Line from '~icons/ri/building-2-line';
 	import RiTimeLine from '~icons/ri/time-line';
 
 	interface Props {
-		campus: string;
-		place: string;
-		href: string;
-		time: string;
-		color: 'r' | 'b';
+		event: ScheduleEvent;
 	}
 
-	let { campus, place, href, time, color }: Props = $props();
+	let { event }: Props = $props();
 
-	function scrollToPlace(event: MouseEvent) {
-		const target = document.querySelector(href);
+	let location = $derived(event.location?.trim() ?? '');
+	let meta = $derived(CAMPUS_META[location]);
+	let color = $derived(meta?.color ?? 'n');
+	let placeLabel = $derived(meta ? `${location}（${meta.place}）` : location || '場所未定');
+	let timeLabel = $derived.by(() => {
+		if (event.isAllDay) return '終日';
+		if (event.startTime && event.endTime) return `${event.startTime}–${event.endTime}`;
+		if (event.startTime) return event.startTime;
+		return '時間未定';
+	});
+
+	function scrollToPlace(e: MouseEvent, anchorId: string) {
+		const target = document.getElementById(anchorId);
 		if (!target) return;
-		event.preventDefault();
+		e.preventDefault();
 		target.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		const photo = target.querySelector('.photo');
 		if (photo instanceof HTMLAnchorElement) photo.focus();
@@ -23,13 +31,24 @@
 </script>
 
 <div class="slot" data-color={color}>
-	<h3>{campus}</h3>
+	<h3>{event.title}</h3>
 
 	<RiBuilding2Line height="1em" />
-	<a {href} title="活動場所" class="text" onclick={scrollToPlace}>{place}</a>
+	{#if meta}
+		<a
+			href={`#${meta.anchorId}`}
+			title="活動場所"
+			class="text"
+			onclick={(e) => scrollToPlace(e, meta.anchorId)}
+		>
+			{placeLabel}
+		</a>
+	{:else}
+		<span>{placeLabel}</span>
+	{/if}
 
 	<RiTimeLine height="1em" />
-	<span>{time}</span>
+	<span>{timeLabel}</span>
 </div>
 
 <style>
@@ -43,10 +62,15 @@
 		--color-bg-trans: #c74f4f33;
 	}
 
+	.slot[data-color='n'] {
+		--color-bg: #7a869a;
+		--color-bg-trans: #7a869a26;
+	}
+
 	.slot {
 		border-left: 3px solid var(--color-bg);
 		background: var(--color-bg-trans);
-		padding: 0.2em 0.5em;
+		padding: 0.35em 0.5em;
 		border-top-right-radius: 0.25em;
 		border-bottom-right-radius: 0.25em;
 
@@ -55,7 +79,6 @@
 		align-items: center;
 		gap: 0.25em;
 
-		min-height: 100%;
 		box-sizing: border-box;
 	}
 
@@ -69,6 +92,7 @@
 		.slot {
 			display: flex;
 			flex-direction: column;
+			align-items: flex-start;
 		}
 
 		.slot :global(svg) {
